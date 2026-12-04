@@ -5,10 +5,14 @@ description: Versioning, tagging and what to check before cutting a release.
 
 ## Versioning
 
-Semantic-ish versioning with a `0.x` honesty policy: breaking config or
-database changes bump the minor; everything else is a patch. The version
-lives in the root `package.json` and the workspace packages (keep them in
-sync).
+Semantic versioning driven by [Conventional Commits](https://www.conventionalcommits.org/):
+`fix:` bumps the patch, `feat:` the minor, and a breaking change (`feat!:` or a
+`BREAKING CHANGE:` footer) the major. Releases are cut by
+[release-please](https://github.com/googleapis/release-please)
+(`.github/workflows/release-please.yml`, `release-please-config.json`,
+`.release-please-manifest.json`), which bumps the version in the root
+`package.json`, the workspace packages and `package-lock.json` together and
+prepends the release notes to `CHANGELOG.md`.
 
 ## Release checklist
 
@@ -23,10 +27,20 @@ sync).
      card shows the linked user.
 3. `docker build .` succeeds and the container starts in setup mode without
    env vars.
-4. Update `CHANGELOG` section in the GitHub release notes (there is no
-   checked-in changelog file — release notes are the changelog).
-5. Tag: `git tag v0.x.y && git push --tags`. This triggers the release
-   workflow (see below); create the GitHub release once it's green.
+4. release-please keeps a release PR (`chore(main): release X.Y.Z`) open on
+   `main` and updates it with every merged change. Review its version bump and
+   `CHANGELOG.md` entry.
+5. The release PR is opened with `GITHUB_TOKEN`, so its CI run (started by the
+   release-please workflow) does not count as a PR check. Close and reopen the
+   PR to get a counting CI run, wait for it to pass, then merge it. If
+   release-please updates the PR afterwards, close and reopen it again.
+6. The merge creates the `vX.Y.Z` tag and the GitHub release, and the
+   release-please workflow then runs the image build (see below). Do not push
+   tags by hand for a normal release.
+
+The repository setting *Settings → Actions → General → Allow GitHub Actions to
+create and approve pull requests* must be enabled, or release-please cannot
+open its PR.
 
 ## Docs deployment
 
@@ -37,8 +51,11 @@ Starlight `:::note` when necessary.
 
 ## Docker image publishing
 
-Pushing a tag matching `v*.*.*` (optionally with a `-rc.1`-style suffix)
-triggers `.github/workflows/release.yml`, which builds a **multi-arch image
+Merging the release PR runs `.github/workflows/release.yml` for the new tag
+(the release-please workflow calls it, because a tag created with
+`GITHUB_TOKEN` does not trigger tag-push workflows). Pushing a tag matching
+`v*.*.*` by hand (optionally with a `-rc.1`-style suffix) still triggers it
+too. It builds a **multi-arch image
 (`linux/amd64` + `linux/arm64`)** via Buildx/QEMU and pushes it to
 [GHCR](https://github.com/t11z/claudecord/pkgs/container/claudecord)
 as `ghcr.io/t11z/claudecord`.
@@ -55,5 +72,5 @@ Tags produced from `v1.2.3`:
 Pre-releases (e.g. `v1.2.3-rc.1`) are published under their exact version tag
 only — they never move `latest`. Since the workflow also accepts
 `workflow_dispatch`, you can trigger a one-off build from any commit (with an
-optional extra tag) without cutting a real release — handy for testing the
+optional extra image tag, input `extra_tag`) without cutting a real release — handy for testing the
 Dockerfile itself.
